@@ -128,8 +128,34 @@ public class Booking {
         transitionTo(BookingStatus.CANCELLED, customerId, reason, now);
     }
 
+    /** The worker accepted the offer: they are now assigned to the job. */
+    public void confirmWith(UUID workerId, Instant now) {
+        transitionTo(BookingStatus.CONFIRMED, workerId, null, now);
+        this.assignedWorkerId = workerId;
+    }
+
+    public void startWork(UUID workerId, Instant now) {
+        requireAssigned(workerId);
+        transitionTo(BookingStatus.IN_PROGRESS, workerId, null, now);
+    }
+
+    public void completeWork(UUID workerId, Instant now) {
+        requireAssigned(workerId);
+        transitionTo(BookingStatus.COMPLETED, workerId, null, now);
+    }
+
     public boolean isOwnedBy(UUID userId) {
         return customerId.equals(userId);
+    }
+
+    public boolean isAssignedTo(UUID workerId) {
+        return workerId != null && workerId.equals(assignedWorkerId);
+    }
+
+    private void requireAssigned(UUID workerId) {
+        if (!isAssignedTo(workerId)) {
+            throw new IllegalStateException("Booking " + id + " is not assigned to worker " + workerId);
+        }
     }
 
     public UUID getId() {

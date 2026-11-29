@@ -6,6 +6,7 @@ import java.util.Map;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.core.MethodParameter;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
@@ -64,6 +65,15 @@ class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail handleOptimisticLock(ObjectOptimisticLockingFailureException ex) {
         ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
                 "The resource was changed by someone else. Reload and try again.");
+        problem.setTitle("Concurrent modification");
+        return problem;
+    }
+
+    @ExceptionHandler(PessimisticLockingFailureException.class)
+    ProblemDetail handlePessimisticLock(PessimisticLockingFailureException ex) {
+        logger.warn("Lock conflict", ex);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT,
+                "Someone else changed this at the same moment. Reload and try again.");
         problem.setTitle("Concurrent modification");
         return problem;
     }

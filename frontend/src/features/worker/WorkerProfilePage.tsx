@@ -20,6 +20,7 @@ import { useState, type ReactNode } from 'react'
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form'
 import { Link as RouterLink, useNavigate } from 'react-router'
 import { ApiError } from '../../api/client'
+import { FEATURES } from '../../config/features'
 import type { Service, WorkerProfileDetail } from '../../api/types'
 import { AddressFields } from '../../components/AddressFields'
 import { PageHeader } from '../../components/PageHeader'
@@ -96,7 +97,11 @@ function WorkerProfileForm({ profile, services }: { profile: WorkerProfileDetail
       )}
       <PageHeader
         title={profile.complete ? 'Your professional profile' : 'Set up your profile'}
-        subtitle="We use this to offer you jobs that match your skills, area and hours."
+        subtitle={
+          FEATURES.jobOffers
+            ? 'We use this to offer you jobs that match your skills, area and hours.'
+            : 'The services you offer, and where and when you work.'
+        }
       />
 
       <FormProvider {...form}>
@@ -234,7 +239,7 @@ function WorkerProfileForm({ profile, services }: { profile: WorkerProfileDetail
           {error && <Alert severity="error">{error}</Alert>}
           <Box>
             <Button type="submit" variant="contained" size="large" disabled={save.isPending}>
-              {save.isPending ? 'Saving…' : profile.complete ? 'Save changes' : 'Save and start receiving jobs'}
+              {save.isPending ? 'Saving…' : profile.complete ? 'Save changes' : FEATURES.jobOffers ? 'Save and start receiving jobs' : 'Save profile'}
             </Button>
           </Box>
         </Stack>

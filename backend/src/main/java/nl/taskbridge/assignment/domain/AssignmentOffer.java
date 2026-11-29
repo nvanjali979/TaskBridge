@@ -95,6 +95,42 @@ public class AssignmentOffer {
         return o;
     }
 
+    /** The worker accepted. */
+    public void accept(Instant now) {
+        close(OfferStatus.ACCEPTED, now);
+    }
+
+    /** The worker declined. */
+    public void decline(Instant now) {
+        close(OfferStatus.DECLINED, now);
+    }
+
+    /** The worker did not respond in time. */
+    public void expire(Instant now) {
+        close(OfferStatus.EXPIRED, now);
+    }
+
+    /** Taken back by the platform, e.g. because the customer cancelled. */
+    public void withdraw(Instant now) {
+        close(OfferStatus.WITHDRAWN, now);
+    }
+
+    public boolean isOpen() {
+        return status == OfferStatus.OFFERED;
+    }
+
+    public boolean isPastExpiry(Instant now) {
+        return !now.isBefore(expiresAt);
+    }
+
+    private void close(OfferStatus outcome, Instant now) {
+        if (status != OfferStatus.OFFERED) {
+            throw new OfferExceptions.OfferNotOpen(status);
+        }
+        status = outcome;
+        respondedAt = now;
+    }
+
     private static BigDecimal decimal(double value) {
         return BigDecimal.valueOf(value).setScale(2, RoundingMode.HALF_UP);
     }

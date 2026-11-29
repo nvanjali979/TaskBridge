@@ -19,6 +19,7 @@ import java.util.concurrent.Future;
 
 import com.jayway.jsonpath.JsonPath;
 import nl.taskbridge.TestcontainersConfiguration;
+import nl.taskbridge.assignment.application.WaitingBookingMatcher;
 import nl.taskbridge.assignment.infrastructure.ReservationStore;
 import nl.taskbridge.shared.geo.GeocodingPort;
 import nl.taskbridge.support.TestGeocoder;
@@ -31,6 +32,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.dao.PessimisticLockingFailureException;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.ActiveProfiles;
@@ -55,6 +57,9 @@ class MatchingIntegrationTest {
 
     @Autowired
     ReservationStore reservations;
+
+    @Autowired
+    WaitingBookingMatcher waitingMatcher;
 
     @MockitoBean
     GeocodingPort geocoder;
@@ -148,6 +153,44 @@ class MatchingIntegrationTest {
     }
 
     @Test
+    void picksUpBookingsThatWereNeverMatched() throws Exception {
+        // A booking made while nobody was available ends UNASSIGNED; pretend instead that it was created
+        // while matching was switched off: still REQUESTED, created a minute ago.
+        String booking = book(customer, futureDate(), "10:00");
+        jdbc.sql("UPDATE bookings SET status = 'REQUESTED', created_at = now() - interval '1 minute' WHERE id = :id")
+                .param("id", UUID.fromString(booking)).update();
+        TestUser worker = worker("EXPERT", TestGeocoder.JORDAAN, 20, 4);
+
+        assertThat(waitingMatcher.matchWaiting()).isGreaterThanOrEqualTo(1);
+
+        assertThat(bookingStatus(booking)).isEqualTo("OFFERED");
+        assertThat(JsonPath.<Integer>read(TestUsers.workerOffers(mvc, worker), "$.length()")).isEqualTo(1);
+    }
+
+    @Test
+    void resumesBookingsStuckInMatching() throws Exception {
+        String booking = book(customer, futureDate(), "10:00"); // no workers yet: UNASSIGNED
+        jdbc.sql("UPDATE bookings SET status = 'MATCHING', updated_at = now() - interval '1 minute' WHERE id = :id")
+                .param("id", UUID.fromString(booking)).update();
+        worker("EXPERT", TestGeocoder.JORDAAN, 20, 4);
+
+        waitingMatcher.matchWaiting();
+
+        assertThat(bookingStatus(booking)).isEqualTo("OFFERED");
+    }
+
+    @Test
+    void leavesBrandNewBookingsToTheirOwnMatching() throws Exception {
+        String booking = book(customer, futureDate(), "10:00"); // no workers: UNASSIGNED straight away
+        jdbc.sql("UPDATE bookings SET status = 'REQUESTED' WHERE id = :id")
+                .param("id", UUID.fromString(booking)).update();
+
+        waitingMatcher.matchWaiting();
+
+        assertThat(bookingStatus(booking)).isEqualTo("REQUESTED"); // inside the grace period
+    }
+
+    @Test
     void databaseRejectsOverlappingReservationsUnderConcurrency() throws Exception {
         TestUser worker = worker("EXPERT", TestGeocoder.UTRECHT, 1, 4); // out of range: no offers interfere
         UUID booking = UUID.fromString(book(customer, futureDate(), "10:00"));
@@ -166,7 +209,9 @@ class MatchingIntegrationTest {
                 try {
                     reservations.hold(worker.id(), booking, myStart, myStart.plus(3, ChronoUnit.HOURS), Instant.now());
                     return true;
-                } catch (DataIntegrityViolationException e) {
+                } catch (DataIntegrityViolationException | PessimisticLockingFailureException e) {
+                    // Rejected by the exclusion constraint, or aborted by PostgreSQL to break a deadlock
+                    // between concurrent overlapping inserts. Either way, nothing was reserved.
                     return false;
                 }
             };

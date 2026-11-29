@@ -43,6 +43,31 @@ public class ReservationStore {
         return id;
     }
 
+    /** Moves this worker's reservation for the booking from one status to another; returns rows changed. */
+    public int changeStatus(UUID bookingId, UUID workerId, String from, String to, Instant now) {
+        return jdbc.sql("""
+                UPDATE worker_reservations SET status = :to, updated_at = :now
+                WHERE booking_id = :bookingId AND worker_id = :workerId AND status = :from
+                """)
+                .param("bookingId", bookingId)
+                .param("workerId", workerId)
+                .param("from", from)
+                .param("to", to)
+                .param("now", utc(now))
+                .update();
+    }
+
+    /** Frees all time still blocked for the booking, e.g. when it is cancelled. */
+    public int releaseAll(UUID bookingId, Instant now) {
+        return jdbc.sql("""
+                UPDATE worker_reservations SET status = 'RELEASED', updated_at = :now
+                WHERE booking_id = :bookingId AND status IN ('HELD', 'CONFIRMED')
+                """)
+                .param("bookingId", bookingId)
+                .param("now", utc(now))
+                .update();
+    }
+
     /** Latest reservation status for this booking and worker, or null if none. */
     public String statusForBooking(UUID bookingId, UUID workerId) {
         return jdbc.sql("""

@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.UUID;
 
 import nl.taskbridge.assignment.domain.AssignmentOffer;
+import nl.taskbridge.assignment.domain.OfferExceptions;
 import nl.taskbridge.assignment.domain.OfferStatus;
 import nl.taskbridge.assignment.domain.ScoreBreakdown;
 import nl.taskbridge.assignment.infrastructure.AssignmentOfferRepository;
@@ -44,8 +45,22 @@ public class WorkerOfferService {
         List<AssignmentOffer> mine = offers.findByWorkerIdOrderByOfferedAtDesc(workerId).stream()
                 .limit(MAX_OFFERS)
                 .toList();
-        Map<UUID, JobSummary> jobs = bookings.jobSummaries(mine.stream().map(AssignmentOffer::getBookingId).toList());
-        return mine.stream()
+        return views(mine, workerId);
+    }
+
+    /** One of the worker's offers; another worker's offer is reported as not found. */
+    @Transactional(readOnly = true)
+    public WorkerOfferView one(UUID offerId, UUID workerId) {
+        AssignmentOffer offer = offers.findById(offerId)
+                .filter(o -> o.getWorkerId().equals(workerId))
+                .orElseThrow(OfferExceptions.OfferNotFound::new);
+        return views(List.of(offer), workerId).getFirst();
+    }
+
+    private List<WorkerOfferView> views(List<AssignmentOffer> list, UUID workerId) {
+        Map<UUID, JobSummary> jobs = bookings.jobSummaries(
+                list.stream().map(AssignmentOffer::getBookingId).toList(), workerId);
+        return list.stream()
                 .map(o -> new WorkerOfferView(o.getId(), o.getStatus(), o.getOfferedAt(), o.getExpiresAt(),
                         o.getDistanceKm(), o.getScore(), jobs.get(o.getBookingId())))
                 .toList();

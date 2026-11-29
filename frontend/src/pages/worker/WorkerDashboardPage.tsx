@@ -11,7 +11,7 @@ import Skeleton from '@mui/material/Skeleton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink, useLocation } from 'react-router'
-import type { WorkerProfileDetail, WorkerStatus } from '../../api/types'
+import type { ExperienceLevel, WorkerOffer, WorkerProfileDetail, WorkerStatus } from '../../api/types'
 import { EmptyState } from '../../components/EmptyState'
 import { PageHeader } from '../../components/PageHeader'
 import { PageLoader } from '../../components/PageLoader'
@@ -20,6 +20,7 @@ import { useServices } from '../../features/booking/hooks'
 import { useWorkerOffers, useWorkerProfile } from '../../features/worker/hooks'
 import { OfferCard } from '../../features/worker/OfferCard'
 import { DAY_NAMES } from '../../features/worker/profileSchema'
+import { FEATURES } from '../../config/features'
 import { useNow } from '../../lib/useNow'
 
 /** Only statuses that need the worker's attention show an alert; active accounts show none. */
@@ -52,7 +53,7 @@ export function WorkerDashboardPage() {
   return (
     <>
       <PageHeader
-        title="My jobs"
+        title={FEATURES.jobOffers ? "My jobs" : "My services"}
         subtitle={`Welcome, ${user?.fullName}.`}
         action={
           complete && (
@@ -63,7 +64,13 @@ export function WorkerDashboardPage() {
         }
       />
       <Stack spacing={3}>
-        {profileSaved && <Alert severity="success">Your profile is saved. Matching jobs will be offered to you here.</Alert>}
+        {profileSaved && (
+          <Alert severity="success">
+            {FEATURES.jobOffers
+              ? 'Your profile is saved. Matching jobs will be offered to you here.'
+              : 'Your profile is saved. Customers can now find you for these services.'}
+          </Alert>
+        )}
         {alert && (
           <Alert severity={alert.severity}>
             <AlertTitle>{alert.title}</AlertTitle>
@@ -73,7 +80,7 @@ export function WorkerDashboardPage() {
         {complete ? (
           <>
             <ProfileSummary profile={profile.data} />
-            <OffersList />
+            {FEATURES.jobOffers && <OffersList />}
           </>
         ) : (
           <SetupPrompt />
@@ -88,10 +95,12 @@ function SetupPrompt() {
     <Card>
       <CardContent sx={{ p: { xs: 3, sm: 4 } }}>
         <Typography variant="h6" component="h2" gutterBottom>
-          Set up your profile to start receiving jobs
+          {FEATURES.jobOffers ? 'Set up your profile to start receiving jobs' : 'Set up your professional profile'}
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 2 }}>
-          We match each job to the most suitable available professional. Tell us:
+          {FEATURES.jobOffers
+            ? 'We match each job to the most suitable available professional. Tell us:'
+            : 'Tell us which services you offer, and where and when you work:'}
         </Typography>
         <Stack spacing={1} sx={{ mb: 3 }}>
           {['Which services you offer, and your experience', 'Where you are based and how far you travel', 'Which days and hours you work'].map(
@@ -121,7 +130,13 @@ function ProfileSummary({ profile }: { profile: WorkerProfileDetail }) {
       <CardContent>
         <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mb: 1.5 }}>
           {profile.skills.map((s) => (
-            <Chip key={s.serviceCode} label={names.get(s.serviceCode) ?? s.serviceCode} size="small" />
+            <Chip
+              key={s.serviceCode}
+              label={`${names.get(s.serviceCode) ?? s.serviceCode} · ${LEVEL_LABEL[s.experienceLevel]}`}
+              size="small"
+              color="primary"
+              variant="outlined"
+            />
           ))}
         </Stack>
         <Typography variant="body2" color="text.secondary">
@@ -133,28 +148,53 @@ function ProfileSummary({ profile }: { profile: WorkerProfileDetail }) {
   )
 }
 
+const LEVEL_LABEL: Record<ExperienceLevel, string> = { JUNIOR: 'Junior', SKILLED: 'Skilled', EXPERT: 'Expert' }
+
+const ACTIVE_JOB_STATUSES = ['CONFIRMED', 'IN_PROGRESS']
+
 function OffersList() {
   const offers = useWorkerOffers(true)
   const hasOpenOffer = offers.data?.some((o) => o.status === 'OFFERED') ?? false
   const now = useNow(hasOpenOffer)
 
+  if (offers.isPending) return <Skeleton variant="rounded" height={160} />
+  if (offers.isError) return <Alert severity="error">Your offers could not be loaded: {offers.error.message}</Alert>
+  if (offers.data.length === 0) {
+    return (
+      <EmptyState
+        icon={WorkOutlineOutlined}
+        title="No job offers yet"
+        text="When a customer books a job that matches your skills, area and hours, it is offered to you here."
+      />
+    )
+  }
+
+  const newOffers = offers.data.filter((o) => o.status === 'OFFERED')
+  const activeJobs = offers.data
+    .filter((o) => o.status === 'ACCEPTED' && ACTIVE_JOB_STATUSES.includes(o.job.status))
+    .sort((a, b) => `${a.job.date}${a.job.windowStart}`.localeCompare(`${b.job.date}${b.job.windowStart}`))
+  const history = offers.data.filter((o) => !newOffers.includes(o) && !activeJobs.includes(o))
+
   return (
-    <Stack spacing={2} component="section" aria-labelledby="offers-heading">
-      <Typography id="offers-heading" variant="h6" component="h2">
-        Job offers
+    <Stack spacing={4}>
+      <OfferSection title="New offers" empty="No new offers right now." offers={newOffers} now={now} />
+      <OfferSection title="Your upcoming jobs" empty="Jobs you accept appear here." offers={activeJobs} now={now} />
+      {history.length > 0 && <OfferSection title="History" offers={history} now={now} />}
+    </Stack>
+  )
+}
+
+function OfferSection({ title, empty, offers, now }: { title: string; empty?: string; offers: WorkerOffer[]; now: number }) {
+  const id = `section-${title.toLowerCase().replace(/\s+/g, '-')}`
+  return (
+    <Stack spacing={2} component="section" aria-labelledby={id}>
+      <Typography id={id} variant="h6" component="h2">
+        {title} {offers.length > 0 && <Chip size="small" label={offers.length} sx={{ ml: 1 }} />}
       </Typography>
-      {offers.isPending ? (
-        <Skeleton variant="rounded" height={160} />
-      ) : offers.isError ? (
-        <Alert severity="error">Your offers could not be loaded: {offers.error.message}</Alert>
-      ) : offers.data.length === 0 ? (
-        <EmptyState
-          icon={WorkOutlineOutlined}
-          title="No job offers yet"
-          text="When a customer books a job that matches your skills, area and hours, it is offered to you here."
-        />
+      {offers.length === 0 ? (
+        <Typography color="text.secondary">{empty}</Typography>
       ) : (
-        offers.data.map((offer) => <OfferCard key={offer.id} offer={offer} now={now} />)
+        offers.map((offer) => <OfferCard key={offer.id} offer={offer} now={now} />)
       )}
     </Stack>
   )

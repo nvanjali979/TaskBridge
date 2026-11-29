@@ -44,9 +44,14 @@ taskbridge:
     # job offers. Switched off until admin verification is built (MVP step 5).
     require-verification: false
   assignment:
+    # Automatic matching and job offers. When false, bookings stay REQUESTED and no offers are created
+    # (keep FEATURES.jobOffers in the frontend in step).
+    enabled: true
     offer-timeout: 15m          # time a worker has to respond to a standard job offer
     urgent-offer-timeout: 2m    # ... and to an urgent one
     travel-buffer: 30m          # blocked after the latest job end, for travel to the next job
+    max-attempts: 5             # offers per booking before it is marked UNASSIGNED
+    sweep-interval-ms: 15000    # how often unanswered offers are checked for expiry
     weights:                    # each set must add up to 1.0
       standard: { skill: 0.35, availability: 0.25, distance: 0.20, rating: 0.10, workload: 0.10 }
       urgent:   { skill: 0.20, availability: 0.30, distance: 0.40, rating: 0.05, workload: 0.05 }

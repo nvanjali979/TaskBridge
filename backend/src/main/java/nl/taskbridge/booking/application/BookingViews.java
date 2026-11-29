@@ -15,6 +15,7 @@ import nl.taskbridge.booking.domain.ServiceAddress;
 import nl.taskbridge.booking.domain.StatusChange;
 import nl.taskbridge.catalogue.domain.ArrivalWindow;
 import nl.taskbridge.catalogue.domain.Urgency;
+import nl.taskbridge.identity.application.UserDirectory.Contact;
 
 /** Read models returned by the booking API. Built inside a transaction so no lazy loading leaks out. */
 public final class BookingViews {
@@ -34,11 +35,22 @@ public final class BookingViews {
             int estimatedDurationMinutes,
             AddressView address,
             PriceView price,
+            /** The assigned professional, once they have accepted; otherwise null. */
+            ProfessionalView professional,
             Instant createdAt,
             List<StatusChangeView> history) {
     }
 
     public record ServiceRef(String code, String name) {
+    }
+
+    public record ProfessionalView(String name, String phone) {
+    }
+
+    /** Statuses in which the customer may see who is coming. */
+    static boolean showsProfessional(BookingStatus status) {
+        return status == BookingStatus.CONFIRMED || status == BookingStatus.IN_PROGRESS
+                || status == BookingStatus.COMPLETED;
     }
 
     /** Both the exact instants and the Dutch local date/times, so clients need no time-zone maths. */
@@ -70,7 +82,10 @@ public final class BookingViews {
         }
     }
 
-    static BookingView of(Booking b, String serviceName, boolean includeHistory) {
+    static BookingView of(Booking b, String serviceName, Contact professional, boolean includeHistory) {
+        ProfessionalView professionalView = professional != null && showsProfessional(b.getStatus())
+                ? new ProfessionalView(professional.fullName(), professional.phone())
+                : null;
         return new BookingView(
                 b.getId(),
                 b.getReference(),
@@ -83,6 +98,7 @@ public final class BookingViews {
                 b.getEstimatedDurationMinutes(),
                 AddressView.of(b.getAddress()),
                 PriceView.of(b.getPrice()),
+                professionalView,
                 b.getCreatedAt(),
                 includeHistory ? b.getHistory().stream().map(StatusChangeView::of).toList() : List.of());
     }

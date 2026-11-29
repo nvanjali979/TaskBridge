@@ -1,6 +1,8 @@
 import ArrowBackRounded from '@mui/icons-material/ArrowBackRounded'
+import PhoneOutlined from '@mui/icons-material/PhoneOutlined'
 import Alert from '@mui/material/Alert'
 import AlertTitle from '@mui/material/AlertTitle'
+import Avatar from '@mui/material/Avatar'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
@@ -18,6 +20,7 @@ import Typography from '@mui/material/Typography'
 import { useState, type ReactNode } from 'react'
 import { Link as RouterLink, useLocation, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
+import { FEATURES } from '../../config/features'
 import type { Booking } from '../../api/types'
 import { PageLoader } from '../../components/PageLoader'
 import { formatAddress, formatDate, formatDuration, formatEuro, formatPriceRange, formatTime } from '../../lib/format'
@@ -57,8 +60,10 @@ function BookingDetail({ booking, justCreated }: { booking: Booking; justCreated
       {justCreated && booking.status === 'REQUESTED' && (
         <Alert severity="success">
           <AlertTitle>Request received</AlertTitle>
-          Your reference is <strong>{booking.reference}</strong>. Next, we match you with a suitable professional
-          nearby, and you can follow the progress on this page.
+          Your reference is <strong>{booking.reference}</strong>.{' '}
+          {FEATURES.jobOffers
+            ? 'Next, we match you with a suitable professional nearby, and you can follow the progress on this page.'
+            : 'You can follow its status on this page.'}
         </Alert>
       )}
 
@@ -84,6 +89,31 @@ function BookingDetail({ booking, justCreated }: { booking: Booking; justCreated
           <BookingTimeline booking={booking} />
         </CardContent>
       </Card>
+
+      {booking.professional && (
+        <Card sx={{ borderColor: 'success.main' }}>
+          <CardContent sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 2 }}>
+            <Avatar sx={{ bgcolor: 'success.main' }}>{booking.professional.name.charAt(0).toUpperCase()}</Avatar>
+            <Box sx={{ flexGrow: 1 }}>
+              <Typography variant="body2" color="text.secondary">
+                {booking.status === 'COMPLETED' ? 'Your job was done by' : 'Your professional'}
+              </Typography>
+              <Typography variant="h6" component="p">
+                {booking.professional.name}
+              </Typography>
+            </Box>
+            {booking.professional.phone && booking.status !== 'COMPLETED' && (
+              <Button
+                variant="outlined"
+                startIcon={<PhoneOutlined />}
+                href={`tel:${booking.professional.phone.replace(/\s/g, '')}`}
+              >
+                {booking.professional.phone}
+              </Button>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: '2fr 1fr' }, alignItems: 'start' }}>
         <Card>

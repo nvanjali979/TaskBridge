@@ -72,6 +72,11 @@ The first release keeps the core stack and the assignment engine, and leaves out
 - `POST /api/bookings` requires an `Idempotency-Key` header, unique per customer. A repeat returns the original booking with `200`.
 - Weekend and out-of-hours surcharges are not stacked; the higher one applies. The urgency surcharge does stack.
 
+> **Feature switch:** automatic matching and job offers (steps 3–4 below) are switched on. They can be
+> switched off with `taskbridge.assignment.enabled=false` in the backend and `FEATURES.jobOffers = false`
+> in `frontend/src/config/features.ts`. Bookings then stay `REQUESTED` and workers only manage the
+> services they offer.
+
 **Matching rules implemented in step 3:**
 - Matching runs synchronously right after the booking transaction commits (`BookingRequested` event). If it fails, the booking stays `REQUESTED`.
 - A worker is eligible only if all of these hold:
@@ -85,6 +90,15 @@ The first release keeps the core stack and the assignment engine, and leaves out
 - A reservation blocks `[arrival window start, window end + job duration + 30 min travel buffer)`. The `no_overlapping_jobs` exclusion constraint enforces it. If two bookings race for one worker, the loser moves on to the next candidate.
 - Weights, offer timeouts (15 min standard, 2 min urgent) and the travel buffer are set in `taskbridge.assignment.*`. Offer expiry is recorded but only acted on from step 4.
 - Workers see the postcode digits and city of a job, not the full address.
+
+**Offer lifecycle implemented in step 4:**
+- **Accept:** the offer becomes `ACCEPTED`, the reservation `CONFIRMED` and the booking `CONFIRMED` with `assigned_worker_id`. The worker then sees the full address and the customer's name and phone; the customer sees the professional's name and phone.
+- **Decline or expiry:** the offer becomes `DECLINED`/`EXPIRED`, the reservation `RELEASED` and the booking returns to `MATCHING`. After commit (`OfferReleased` event), the engine offers it to the next candidate. A worker who has been offered a booking is never offered it again.
+- **Expiry job:** `OfferExpirySweeper` runs every `sweep-interval-ms` (15 s). It expires each due offer in its own transaction with `FOR UPDATE SKIP LOCKED`, so it never blocks a worker who is accepting at that moment and is safe with several app instances. Accepting after `expires_at` is rejected with `409` even before the sweeper has run.
+- **Attempt limit:** after `max-attempts` offers (5), or when no candidate is left, the booking becomes `UNASSIGNED`.
+- **Customer cancels:** the open offer is `WITHDRAWN` and any `HELD`/`CONFIRMED` reservation is released, in the same transaction.
+- **Lock order:** every flow locks the offer row before updating the booking row, so a simultaneous accept and cancel cannot deadlock; exactly one wins. This is tested with concurrent requests.
+- **On the day:** the assigned worker moves the booking `CONFIRMED → IN_PROGRESS → COMPLETED` (`/api/worker/jobs/{id}/start|complete`). Other workers get `404`.
 | AWS deployment | Local docker-compose only |
 
 **MVP screens:**

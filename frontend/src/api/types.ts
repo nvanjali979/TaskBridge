@@ -104,6 +104,8 @@ export interface Booking {
   estimatedDurationMinutes: number
   address: Address
   price: { currency: 'EUR'; net: number; vat: number; total: number; low: number; high: number }
+  /** The assigned professional, once they have accepted. */
+  professional: { name: string; phone: string | null } | null
   createdAt: string
   history: { from: BookingStatus | null; to: BookingStatus; reason: string | null; at: string }[]
 }
@@ -166,5 +168,9 @@ export interface WorkerOffer {
     area: string
     /** Estimated job value excluding BTW, EUR. */
     jobValueNet: number
+    /** Only once this worker has accepted the job. */
+    address: string | null
+    customerName: string | null
+    customerPhone: string | null
   }
 }

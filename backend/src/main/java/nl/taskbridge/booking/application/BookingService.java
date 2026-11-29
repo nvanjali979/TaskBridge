@@ -25,7 +25,15 @@ import nl.taskbridge.catalogue.domain.Urgency;
 import nl.taskbridge.shared.error.InvalidRequestException;
 import nl.taskbridge.shared.geo.AddressLookupService;
 import nl.taskbridge.shared.geo.GeocodedAddress;
+import java.util.Objects;
+import java.util.stream.Collectors;
+
+import nl.taskbridge.booking.domain.BookingCancelled;
 import nl.taskbridge.booking.domain.BookingRequested;
+import nl.taskbridge.booking.domain.BookingStatus;
+import nl.taskbridge.booking.domain.IllegalBookingTransitionException;
+import nl.taskbridge.identity.application.UserDirectory;
+import nl.taskbridge.identity.application.UserDirectory.Contact;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
@@ -44,14 +52,16 @@ public class BookingService {
     private final BookingRepository bookings;
     private final CatalogueService catalogue;
     private final AddressLookupService addresses;
+    private final UserDirectory users;
     private final ApplicationEventPublisher events;
     private final Clock clock;
 
     BookingService(BookingRepository bookings, CatalogueService catalogue, AddressLookupService addresses,
-            ApplicationEventPublisher events, Clock clock) {
+            UserDirectory users, ApplicationEventPublisher events, Clock clock) {
         this.bookings = bookings;
         this.catalogue = catalogue;
         this.addresses = addresses;
+        this.users = users;
         this.events = events;
         this.clock = clock;
     }
@@ -95,36 +105,73 @@ public class BookingService {
         bookings.saveAndFlush(booking);
         // Matching starts after this transaction commits (see the assignment module).
         events.publishEvent(new BookingRequested(booking.getId()));
-        return BookingViews.of(booking, service.getName(), true);
+        return BookingViews.of(booking, service.getName(), null, true);
     }
 
     @Transactional(readOnly = true)
     public Optional<BookingView> findByIdempotencyKey(UUID customerId, String idempotencyKey) {
-        return bookings.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey)
-                .map(b -> BookingViews.of(b, serviceName(b.getServiceCode()), true));
+        return bookings.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey).map(b -> view(b, true));
     }
 
     @Transactional(readOnly = true)
     public List<BookingView> listForCustomer(UUID customerId) {
+        List<Booking> mine = bookings.findByCustomerIdOrderByCreatedAtDesc(customerId);
         Map<String, String> names = catalogue.serviceNames();
-        return bookings.findByCustomerIdOrderByCreatedAtDesc(customerId).stream()
-                .map(b -> BookingViews.of(b, names.getOrDefault(b.getServiceCode(), b.getServiceCode()), false))
+        Map<UUID, Contact> professionals = users.contacts(mine.stream()
+                .map(Booking::getAssignedWorkerId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        return mine.stream()
+                .map(b -> BookingViews.of(b, names.getOrDefault(b.getServiceCode(), b.getServiceCode()),
+                        b.getAssignedWorkerId() == null ? null : professionals.get(b.getAssignedWorkerId()), false))
                 .toList();
     }
 
     @Transactional(readOnly = true)
     public BookingView getForCustomer(UUID bookingId, UUID customerId) {
-        Booking booking = ownedBooking(bookingId, customerId);
-        return BookingViews.of(booking, serviceName(booking.getServiceCode()), true);
+        return view(ownedBooking(bookingId, customerId), true);
     }
 
     @Transactional
     public BookingView cancelByCustomer(UUID bookingId, UUID customerId, String reason) {
         Booking booking = ownedBooking(bookingId, customerId);
+        if (!booking.getStatus().isCancellableByCustomer()) {
+            throw new IllegalBookingTransitionException(booking.getStatus(), BookingStatus.CANCELLED);
+        }
+        // Handled in this transaction, before the booking row is updated: the open offer is locked and
+        // withdrawn and the worker's time released. Every flow locks the offer before the booking, so a
+        // worker accepting at the same moment cannot deadlock with this cancellation; one of them wins.
+        events.publishEvent(new BookingCancelled(booking.getId()));
         booking.cancelByCustomer(customerId, reason == null || reason.isBlank() ? null : reason.trim(),
                 clock.instant());
         bookings.saveAndFlush(booking);
-        return BookingViews.of(booking, serviceName(booking.getServiceCode()), true);
+        return view(booking, true);
+    }
+
+    /** The assigned professional starts work on the job. */
+    @Transactional
+    public void startWork(UUID bookingId, UUID workerId) {
+        Booking booking = assignedBooking(bookingId, workerId);
+        booking.startWork(workerId, clock.instant());
+        bookings.saveAndFlush(booking);
+    }
+
+    /** The assigned professional finishes the job. */
+    @Transactional
+    public void completeWork(UUID bookingId, UUID workerId) {
+        Booking booking = assignedBooking(bookingId, workerId);
+        booking.completeWork(workerId, clock.instant());
+        bookings.saveAndFlush(booking);
+    }
+
+    private BookingView view(Booking b, boolean includeHistory) {
+        Contact professional = b.getAssignedWorkerId() == null ? null
+                : users.contacts(List.of(b.getAssignedWorkerId())).get(b.getAssignedWorkerId());
+        return BookingViews.of(b, serviceName(b.getServiceCode()), professional, includeHistory);
+    }
+
+    private Booking assignedBooking(UUID bookingId, UUID workerId) {
+        return bookings.findById(bookingId)
+                .filter(b -> b.isAssignedTo(workerId))
+                .orElseThrow(BookingNotFound::new);
     }
 
     private ArrivalWindow validateWindow(LocalDate date, LocalTime start, Urgency urgency) {

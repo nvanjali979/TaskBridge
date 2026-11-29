@@ -13,13 +13,14 @@ import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { Outlet, Link as RouterLink, useNavigate } from 'react-router'
 import type { Role } from '../api/types'
+import { FEATURES } from '../config/features'
 import { homePathFor, useAuth } from '../features/auth/authContext'
 
 const CURRENT_YEAR = new Date().getFullYear()
 
 const DASHBOARD_LABEL: Record<Role, string> = {
   CUSTOMER: 'My bookings',
-  WORKER: 'My jobs',
+  WORKER: FEATURES.jobOffers ? 'My jobs' : 'My services',
   ADMIN: 'Admin',
 }
 
