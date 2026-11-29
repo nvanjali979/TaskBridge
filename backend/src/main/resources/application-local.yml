@@ -1,0 +1,8 @@
+# Local development only. Never use these values in a shared or production environment.
+taskbridge:
+  security:
+    jwt:
+      secret: aDGUEYifzJ+tjxXydmUw8srEMlz7yKqIyQ3xhl17fZg=
+  admin:
+    email: admin@taskbridge.local
+    password: Admin12345!

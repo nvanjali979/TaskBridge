@@ -1,0 +1,7 @@
+taskbridge:
+  security:
+    jwt:
+      secret: YdsOLuikaz9XDnOkkwh5l3g/gRnWONLip290t3Pu2Qw=
+  admin:
+    email: admin@test.local
+    password: AdminPassword1
