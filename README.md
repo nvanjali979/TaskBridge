@@ -91,10 +91,20 @@ $env:SERVER_PORT = "8081"; ./mvnw spring-boot:run                    # in backen
 $env:API_PROXY_TARGET = "http://localhost:8081"; npm run dev        # in frontend/
 ```
 
-### Troubleshooting: `PKIX path building failed` from Maven
+### Troubleshooting: `PKIX path building failed`
 
-If your network or antivirus inspects HTTPS traffic, Java may not trust its certificate. Tell Maven to use the Windows certificate store:
+If your network or antivirus inspects HTTPS traffic, Java may not trust its certificate.
 
-```powershell
-$env:MAVEN_OPTS = "-Djavax.net.ssl.trustStoreType=Windows-ROOT"
-```
+- **Maven downloads fail:** tell Maven to use the Windows certificate store:
+
+  ```powershell
+  $env:MAVEN_OPTS = "-Djavax.net.ssl.trustStoreType=Windows-ROOT"
+  ```
+
+- **Address lookup returns "Address lookup unavailable" (503):** on Windows, `./mvnw spring-boot:run` already starts the app with the Windows certificate store (Maven profile `windows-trust-store`). If you start the app another way, for example from your IDE, add the JVM option `-Djavax.net.ssl.trustStoreType=Windows-ROOT`.
+
+## External services
+
+| Service | Used for | Notes |
+|---|---|---|
+| [PDOK Locatieserver](https://api.pdok.nl/bzk/locatieserver/search/v3_1/ui/) | Verifying Dutch addresses and getting coordinates | Free Dutch government service, no API key. Tests use a mock instead. |

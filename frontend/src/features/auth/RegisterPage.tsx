@@ -9,7 +9,7 @@ import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Typography from '@mui/material/Typography'
 import { useState } from 'react'
 import { Controller, useForm, useWatch } from 'react-hook-form'
-import { Navigate, Link as RouterLink, useNavigate, useSearchParams } from 'react-router'
+import { Navigate, Link as RouterLink, useLocation, useNavigate, useSearchParams } from 'react-router'
 import { ApiError } from '../../api/client'
 import { AuthCard } from './AuthCard'
 import { homePathFor, useAuth } from './authContext'
@@ -20,6 +20,8 @@ const FIELDS = ['fullName', 'email', 'password', 'phone'] as const
 export function RegisterPage() {
   const { user, register: registerAccount } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
+  const from = (location.state as { from?: string } | null)?.from
   const [params] = useSearchParams()
   const [error, setError] = useState<string | null>(null)
 
@@ -47,7 +49,9 @@ export function RegisterPage() {
     setError(null)
     try {
       const created = await registerAccount(accountType, { ...rest, phone: phone || undefined })
-      navigate(homePathFor(created.role), { replace: true })
+      // Return to the page that required sign-in (e.g. the booking form), if it belongs to this role.
+      const target = from?.startsWith(homePathFor(created.role)) ? from : homePathFor(created.role)
+      navigate(target, { replace: true })
     } catch (e) {
       if (!(e instanceof ApiError)) {
         setError('Registration failed. Please try again.')
@@ -125,7 +129,7 @@ export function RegisterPage() {
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
           Already have an account?{' '}
-          <Link component={RouterLink} to="/login">
+          <Link component={RouterLink} to="/login" state={location.state}>
             Log in
           </Link>
         </Typography>

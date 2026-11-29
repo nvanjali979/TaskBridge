@@ -62,6 +62,15 @@ The first release keeps the core stack and the assignment engine, and leaves out
 | ShedLock | Plain `@Scheduled` sweeper (single instance) |
 | Bayesian rating | Simple average; workers with fewer than 3 reviews get a neutral score |
 | `time_off`, `notifications`, complaints | Not included; status is shown by polling |
+| Separate `pricing_rules` table | Multipliers and BTW rate are columns on `service_categories` (one rule set per service) |
+| `customer_profiles` + saved `addresses` | Not yet; each booking stores its verified address snapshot. Name and phone live on `users` |
+
+**Booking rules implemented in step 2:**
+- Customers choose a date and one of six 2-hour arrival windows (08:00–20:00, Dutch time). The 18:00 window is charged the out-of-hours rate.
+- Standard jobs need the window to start at least 12 hours ahead; urgent jobs at least 1 hour ahead; at most 60 days ahead.
+- The server re-verifies the address with PDOK and recalculates the price; client-side values are never trusted.
+- `POST /api/bookings` requires an `Idempotency-Key` header, unique per customer. A repeat returns the original booking with `200`.
+- Weekend and out-of-hours surcharges are not stacked; the higher one applies. The urgency surcharge does stack.
 | AWS deployment | Local docker-compose only |
 
 **MVP screens:**

@@ -64,7 +64,7 @@ export function LoginPage() {
         </Button>
         <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
           New to TaskBridge?{' '}
-          <Link component={RouterLink} to="/register">
+          <Link component={RouterLink} to="/register" state={location.state}>
             Create an account
           </Link>
         </Typography>
