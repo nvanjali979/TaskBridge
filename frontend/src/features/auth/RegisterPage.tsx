@@ -119,11 +119,13 @@ export function RegisterPage() {
           error={!!errors.phone}
           helperText={errors.phone?.message}
         />
+        {/* Worker verification is switched off (taskbridge.workers.require-verification=false).
+            Restore this note when it is switched back on:
         {isWorker && (
           <Alert severity="info">
             New professional accounts are verified by our team before you receive job offers.
           </Alert>
-        )}
+        )} */}
         <Button type="submit" variant="contained" size="large" disabled={isSubmitting}>
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </Button>

@@ -71,6 +71,20 @@ The first release keeps the core stack and the assignment engine, and leaves out
 - The server re-verifies the address with PDOK and recalculates the price; client-side values are never trusted.
 - `POST /api/bookings` requires an `Idempotency-Key` header, unique per customer. A repeat returns the original booking with `200`.
 - Weekend and out-of-hours surcharges are not stacked; the higher one applies. The urgency surcharge does stack.
+
+**Matching rules implemented in step 3:**
+- Matching runs synchronously right after the booking transaction commits (`BookingRequested` event). If it fails, the booking stays `REQUESTED`.
+- A worker is eligible only if all of these hold:
+  - the worker and their account are `ACTIVE`, and the profile has a base location;
+  - they have the skill, plus a certification number where the service requires one;
+  - their working hours that weekday cover the whole arrival window;
+  - the job is within their travel radius (great-circle distance computed in SQL);
+  - they have no overlapping reservation and are under their daily job limit;
+  - they have not already been offered this booking.
+- Availability (A) scores 100 if the whole job (window end + duration) fits in the worker's hours, otherwise 70. Rating (R) uses a Bayesian average with a prior of 4.0 stars weighted as 5 reviews.
+- A reservation blocks `[arrival window start, window end + job duration + 30 min travel buffer)`. The `no_overlapping_jobs` exclusion constraint enforces it. If two bookings race for one worker, the loser moves on to the next candidate.
+- Weights, offer timeouts (15 min standard, 2 min urgent) and the travel buffer are set in `taskbridge.assignment.*`. Offer expiry is recorded but only acted on from step 4.
+- Workers see the postcode digits and city of a job, not the full address.
 | AWS deployment | Local docker-compose only |
 
 **MVP screens:**

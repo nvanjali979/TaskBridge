@@ -17,14 +17,12 @@ import { Link as RouterLink, useNavigate, useParams } from 'react-router'
 import { ApiError } from '../../api/client'
 import { PageHeader } from '../../components/PageHeader'
 import { PageLoader } from '../../components/PageLoader'
-import { useDebouncedValue } from '../../lib/useDebouncedValue'
 import { bookingApi } from './bookingApi'
-import { bookingKeys, useAddressLookup, useArrivalWindows, useService } from './hooks'
+import { bookingKeys, useArrivalWindows, useService } from './hooks'
 import { PriceSummary } from './PriceSummary'
 import {
   bookingSchema,
   normalisePostcode,
-  POSTCODE_PATTERN,
   STEP_FIELDS,
   stepForServerField,
   type BookingField,
@@ -34,6 +32,7 @@ import { AddressStep } from './steps/AddressStep'
 import { DetailsStep } from './steps/DetailsStep'
 import { ReviewStep } from './steps/ReviewStep'
 import { ScheduleStep } from './steps/ScheduleStep'
+import { useVerifiedAddress } from './useVerifiedAddress'
 
 const STEPS = ['Job details', 'Date & time', 'Address', 'Review']
 
@@ -73,17 +72,7 @@ function BookingWizard({ serviceCode, serviceName }: { serviceCode: string; serv
     name: ['urgency', 'date', 'windowStart', 'postcode', 'houseNumber', 'addition'],
   })
 
-  // Address lookup runs as the customer types (debounced), once postcode and number look valid.
-  const addressInput = useDebouncedValue(
-    {
-      postcode: POSTCODE_PATTERN.test(postcode.trim()) ? normalisePostcode(postcode) : '',
-      houseNumber: /^[1-9][0-9]{0,4}$/.test(houseNumber.trim()) ? Number(houseNumber.trim()) : null,
-      addition: addition.trim().toUpperCase(),
-    },
-    400,
-  )
-  const lookup = useAddressLookup(addressInput.postcode, addressInput.houseNumber, addressInput.addition)
-  const lookupReady = addressInput.postcode !== '' && addressInput.houseNumber !== null
+  const lookup = useVerifiedAddress(postcode, houseNumber, addition)
   const windows = useArrivalWindows()
   const windowEnd = windows.data?.find((w) => w.start === windowStart)?.end
 
@@ -103,6 +92,8 @@ function BookingWizard({ serviceCode, serviceName }: { serviceCode: string; serv
       }),
     onSuccess: (booking) => {
       queryClient.setQueryData(bookingKeys.detail(booking.id), booking)
+      // Matching runs right after the booking is saved; refetch to show its outcome.
+      void queryClient.invalidateQueries({ queryKey: bookingKeys.detail(booking.id) })
       void queryClient.invalidateQueries({ queryKey: bookingKeys.all, exact: true })
       navigate(`/customer/bookings/${booking.id}`, { replace: true, state: { justCreated: true } })
     },
@@ -156,9 +147,7 @@ function BookingWizard({ serviceCode, serviceName }: { serviceCode: string; serv
                 {step === 0 && <DetailsStep serviceName={serviceName} />}
                 {step === 1 && <ScheduleStep />}
                 {step === 2 && (
-                  <AddressStep
-                    lookup={{ isFetching: lookup.isFetching, data: lookup.data, error: lookup.error, ready: lookupReady }}
-                  />
+                  <AddressStep lookup={lookup} />
                 )}
                 {step === 3 && <ReviewStep serviceName={serviceName} address={lookup.data} windowEnd={windowEnd} />}
 

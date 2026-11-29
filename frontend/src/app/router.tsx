@@ -5,6 +5,7 @@ import { RegisterPage } from '../features/auth/RegisterPage'
 import { RequireRole } from '../features/auth/RequireRole'
 import { BookingDetailPage } from '../features/booking/BookingDetailPage'
 import { BookingWizardPage } from '../features/booking/BookingWizardPage'
+import { WorkerProfilePage } from '../features/worker/WorkerProfilePage'
 import { AdminDashboardPage } from '../pages/admin/AdminDashboardPage'
 import { CustomerDashboardPage } from '../pages/customer/CustomerDashboardPage'
 import { ServicePickerPage } from '../pages/customer/ServicePickerPage'
@@ -32,7 +33,10 @@ export const router = createBrowserRouter([
       {
         path: 'worker',
         element: <RequireRole roles={['WORKER']} />,
-        children: [{ index: true, element: <WorkerDashboardPage /> }],
+        children: [
+          { index: true, element: <WorkerDashboardPage /> },
+          { path: 'profile', element: <WorkerProfilePage /> },
+        ],
       },
       {
         path: 'admin',

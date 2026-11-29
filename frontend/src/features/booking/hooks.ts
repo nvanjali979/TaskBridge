@@ -44,8 +44,18 @@ export function useBookings() {
   return useQuery({ queryKey: bookingKeys.all, queryFn: bookingApi.list })
 }
 
+const FINAL_STATUSES: Booking['status'][] = ['COMPLETED', 'CANCELLED', 'EXPIRED']
+
+/** Polls while the booking can still change, so the customer sees matching progress live. */
 export function useBooking(id: string) {
-  return useQuery({ queryKey: bookingKeys.detail(id), queryFn: () => bookingApi.get(id) })
+  return useQuery({
+    queryKey: bookingKeys.detail(id),
+    queryFn: () => bookingApi.get(id),
+    refetchInterval: (query) => {
+      const status = query.state.data?.status
+      return status && !FINAL_STATUSES.includes(status) ? 10_000 : false
+    },
+  })
 }
 
 export function useCancelBooking(id: string) {

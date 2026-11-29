@@ -40,6 +40,12 @@ public class CatalogueService {
                 .orElseThrow(() -> new ServiceNotFound(code));
     }
 
+    /** Whether workers need a certification to do this service (e.g. boiler work). */
+    @Transactional(readOnly = true)
+    public boolean requiresCertification(String code) {
+        return categories.findById(code).map(c -> c.getRequiredCertification() != null).orElse(false);
+    }
+
     /** Display names of all services, including inactive ones (past bookings may refer to them). */
     @Transactional(readOnly = true)
     public Map<String, String> serviceNames() {

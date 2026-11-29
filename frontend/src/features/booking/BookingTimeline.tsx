@@ -34,7 +34,8 @@ export function BookingTimeline({ booking }: { booking: Booking }) {
   const done = DONE_STEPS[booking.status] ?? 0
   const caption: Partial<Record<number, string>> = {
     0: formatDateTime(booking.createdAt),
-    ...(booking.status === 'UNASSIGNED' ? { 1: 'Still looking. Our team has been notified.' } : {}),
+    ...(booking.status === 'UNASSIGNED' ? { 1: 'No professional is available for this time yet' } : {}),
+    ...(booking.status === 'OFFERED' ? { 1: 'Waiting for a professional to confirm' } : {}),
     ...(booking.status === 'IN_PROGRESS' ? { 3: 'Work in progress' } : {}),
   }
 

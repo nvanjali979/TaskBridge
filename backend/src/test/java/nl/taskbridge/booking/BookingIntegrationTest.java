@@ -188,8 +188,8 @@ class BookingIntegrationTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("CANCELLED"))
                 .andExpect(jsonPath("$.cancellable").value(false))
-                .andExpect(jsonPath("$.history", hasSize(2)))
-                .andExpect(jsonPath("$.history[1].reason").value("Fixed it myself"));
+                .andExpect(jsonPath("$.history", hasSize(4)))
+                .andExpect(jsonPath("$.history[3].reason").value("Fixed it myself"));
 
         mvc.perform(post("/api/bookings/" + id + "/cancel").header("Authorization", customer))
                 .andExpect(status().isConflict())

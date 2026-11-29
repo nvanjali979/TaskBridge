@@ -116,3 +116,55 @@ export interface CreateBookingRequest {
   windowStart: string
   address: { postcode: string; houseNumber: number; addition?: string }
 }
+
+// ---- Worker profile and offers ----
+
+export type ExperienceLevel = 'JUNIOR' | 'SKILLED' | 'EXPERT'
+
+export interface WorkerProfileDetail {
+  status: WorkerStatus
+  /** Has a base location, at least one skill and at least one working day. */
+  complete: boolean
+  baseAddress: Address | null
+  maxTravelKm: number
+  maxDailyJobs: number
+  skills: { serviceCode: string; experienceLevel: ExperienceLevel; certificationRef: string | null }[]
+  /** dayOfWeek: 1 = Monday ... 7 = Sunday; times "HH:mm:ss" in Dutch time. */
+  workingHours: { dayOfWeek: number; start: string; end: string }[]
+}
+
+export interface UpdateWorkerProfileRequest {
+  baseAddress: { postcode: string; houseNumber: number; addition?: string }
+  maxTravelKm: number
+  maxDailyJobs: number
+  skills: { serviceCode: string; experienceLevel: ExperienceLevel; certificationRef?: string }[]
+  workingHours: { dayOfWeek: number; start: string; end: string }[]
+}
+
+export type OfferStatus = 'OFFERED' | 'ACCEPTED' | 'DECLINED' | 'EXPIRED' | 'WITHDRAWN'
+
+export interface WorkerOffer {
+  id: string
+  status: OfferStatus
+  offeredAt: string
+  expiresAt: string
+  distanceKm: number
+  score: { skill: number; availability: number; distance: number; rating: number; workload: number; total: number }
+  job: {
+    bookingId: string
+    reference: string
+    serviceCode: string
+    serviceName: string
+    description: string
+    urgency: Urgency
+    status: BookingStatus
+    date: string
+    windowStart: string
+    windowEnd: string
+    estimatedDurationMinutes: number
+    /** Postcode digits and city only, e.g. "1012 Amsterdam". */
+    area: string
+    /** Estimated job value excluding BTW, EUR. */
+    jobValueNet: number
+  }
+}

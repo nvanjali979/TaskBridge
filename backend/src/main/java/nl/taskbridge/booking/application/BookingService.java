@@ -25,6 +25,8 @@ import nl.taskbridge.catalogue.domain.Urgency;
 import nl.taskbridge.shared.error.InvalidRequestException;
 import nl.taskbridge.shared.geo.AddressLookupService;
 import nl.taskbridge.shared.geo.GeocodedAddress;
+import nl.taskbridge.booking.domain.BookingRequested;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.stereotype.Service;
@@ -42,13 +44,15 @@ public class BookingService {
     private final BookingRepository bookings;
     private final CatalogueService catalogue;
     private final AddressLookupService addresses;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     BookingService(BookingRepository bookings, CatalogueService catalogue, AddressLookupService addresses,
-            Clock clock) {
+            ApplicationEventPublisher events, Clock clock) {
         this.bookings = bookings;
         this.catalogue = catalogue;
         this.addresses = addresses;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -89,6 +93,8 @@ public class BookingService {
                 command.idempotencyKey(),
                 clock.instant());
         bookings.saveAndFlush(booking);
+        // Matching starts after this transaction commits (see the assignment module).
+        events.publishEvent(new BookingRequested(booking.getId()));
         return BookingViews.of(booking, service.getName(), true);
     }
 
