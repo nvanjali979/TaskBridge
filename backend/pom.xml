@@ -113,6 +113,22 @@
 		</dependency>
 	</dependencies>
 
+	<profiles>
+		<!-- Windows dev machines: let the app JVM trust the Windows certificate store, so HTTPS
+		     calls (e.g. PDOK geocoding) work behind antivirus or proxies that inspect TLS. -->
+		<profile>
+			<id>windows-trust-store</id>
+			<activation>
+				<os>
+					<family>windows</family>
+				</os>
+			</activation>
+			<properties>
+				<spring-boot.run.jvmArguments>-Djavax.net.ssl.trustStoreType=Windows-ROOT</spring-boot.run.jvmArguments>
+			</properties>
+		</profile>
+	</profiles>
+
 	<build>
 		<plugins>
 			<plugin>

@@ -62,6 +62,43 @@ The first release keeps the core stack and the assignment engine, and leaves out
 | ShedLock | Plain `@Scheduled` sweeper (single instance) |
 | Bayesian rating | Simple average; workers with fewer than 3 reviews get a neutral score |
 | `time_off`, `notifications`, complaints | Not included; status is shown by polling |
+| Separate `pricing_rules` table | Multipliers and BTW rate are columns on `service_categories` (one rule set per service) |
+| `customer_profiles` + saved `addresses` | Not yet; each booking stores its verified address snapshot. Name and phone live on `users` |
+
+**Booking rules implemented in step 2:**
+- Customers choose a date and one of six 2-hour arrival windows (08:00–20:00, Dutch time). The 18:00 window is charged the out-of-hours rate.
+- Standard jobs need the window to start at least 12 hours ahead; urgent jobs at least 1 hour ahead; at most 60 days ahead.
+- The server re-verifies the address with PDOK and recalculates the price; client-side values are never trusted.
+- `POST /api/bookings` requires an `Idempotency-Key` header, unique per customer. A repeat returns the original booking with `200`.
+- Weekend and out-of-hours surcharges are not stacked; the higher one applies. The urgency surcharge does stack.
+
+> **Feature switch:** automatic matching and job offers (steps 3–4 below) are switched on. They can be
+> switched off with `taskbridge.assignment.enabled=false` in the backend and `FEATURES.jobOffers = false`
+> in `frontend/src/config/features.ts`. Bookings then stay `REQUESTED` and workers only manage the
+> services they offer.
+
+**Matching rules implemented in step 3:**
+- Matching runs synchronously right after the booking transaction commits (`BookingRequested` event). If it fails, the booking stays `REQUESTED`.
+- A worker is eligible only if all of these hold:
+  - the worker and their account are `ACTIVE`, and the profile has a base location;
+  - they have the skill, plus a certification number where the service requires one;
+  - their working hours that weekday cover the whole arrival window;
+  - the job is within their travel radius (great-circle distance computed in SQL);
+  - they have no overlapping reservation and are under their daily job limit;
+  - they have not already been offered this booking.
+- Availability (A) scores 100 if the whole job (window end + duration) fits in the worker's hours, otherwise 70. Rating (R) uses a Bayesian average with a prior of 4.0 stars weighted as 5 reviews.
+- A reservation blocks `[arrival window start, window end + job duration + 30 min travel buffer)`. The `no_overlapping_jobs` exclusion constraint enforces it. If two bookings race for one worker, the loser moves on to the next candidate.
+- Weights, offer timeouts (15 min standard, 2 min urgent) and the travel buffer are set in `taskbridge.assignment.*`. Offer expiry is recorded but only acted on from step 4.
+- Workers see the postcode digits and city of a job, not the full address.
+
+**Offer lifecycle implemented in step 4:**
+- **Accept:** the offer becomes `ACCEPTED`, the reservation `CONFIRMED` and the booking `CONFIRMED` with `assigned_worker_id`. The worker then sees the full address and the customer's name and phone; the customer sees the professional's name and phone.
+- **Decline or expiry:** the offer becomes `DECLINED`/`EXPIRED`, the reservation `RELEASED` and the booking returns to `MATCHING`. After commit (`OfferReleased` event), the engine offers it to the next candidate. A worker who has been offered a booking is never offered it again.
+- **Expiry job:** `OfferExpirySweeper` runs every `sweep-interval-ms` (15 s). It expires each due offer in its own transaction with `FOR UPDATE SKIP LOCKED`, so it never blocks a worker who is accepting at that moment and is safe with several app instances. Accepting after `expires_at` is rejected with `409` even before the sweeper has run.
+- **Attempt limit:** after `max-attempts` offers (5), or when no candidate is left, the booking becomes `UNASSIGNED`.
+- **Customer cancels:** the open offer is `WITHDRAWN` and any `HELD`/`CONFIRMED` reservation is released, in the same transaction.
+- **Lock order:** every flow locks the offer row before updating the booking row, so a simultaneous accept and cancel cannot deadlock; exactly one wins. This is tested with concurrent requests.
+- **On the day:** the assigned worker moves the booking `CONFIRMED → IN_PROGRESS → COMPLETED` (`/api/worker/jobs/{id}/start|complete`). Other workers get `404`.
 | AWS deployment | Local docker-compose only |
 
 **MVP screens:**

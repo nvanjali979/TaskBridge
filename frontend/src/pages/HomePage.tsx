@@ -3,25 +3,17 @@ import EditNoteOutlined from '@mui/icons-material/EditNoteOutlined'
 import HowToRegOutlined from '@mui/icons-material/HowToRegOutlined'
 import Box from '@mui/material/Box'
 import Button from '@mui/material/Button'
-import Card from '@mui/material/Card'
-import CardContent from '@mui/material/CardContent'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 import { Link as RouterLink } from 'react-router'
+import { ServiceGrid } from '../components/ServiceGrid'
 import { homePathFor, useAuth } from '../features/auth/authContext'
-import { SERVICES } from '../lib/services'
 
 const STEPS = [
   { icon: EditNoteOutlined, title: 'Describe the job', text: 'Pick a service, tell us what needs doing, and choose a date, time and address.' },
   { icon: HowToRegOutlined, title: 'We match a professional', text: 'We find the best available pro by skills, distance, rating and workload.' },
   { icon: AssignmentTurnedInOutlined, title: 'Get it done', text: 'Your pro confirms, you track the booking, then rate the job when it is finished.' },
 ]
-
-const responsiveGrid = {
-  display: 'grid',
-  gap: 2,
-  gridTemplateColumns: { xs: '1fr', sm: 'repeat(2, 1fr)', md: 'repeat(3, 1fr)' },
-}
 
 export function HomePage() {
   const { user } = useAuth()
@@ -47,12 +39,18 @@ export function HomePage() {
         </Typography>
         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ mt: 4 }}>
           {user ? (
-            <Button component={RouterLink} to={homePathFor(user.role)} variant="contained" color="secondary" size="large">
-              Go to my dashboard
+            <Button
+              component={RouterLink}
+              to={user.role === 'CUSTOMER' ? '/customer/book' : homePathFor(user.role)}
+              variant="contained"
+              color="secondary"
+              size="large"
+            >
+              {user.role === 'CUSTOMER' ? 'Book a service' : 'Go to my dashboard'}
             </Button>
           ) : (
             <>
-              <Button component={RouterLink} to="/register" variant="contained" color="secondary" size="large">
+              <Button component={RouterLink} to="/customer/book" variant="contained" color="secondary" size="large">
                 Book a service
               </Button>
               <Button
@@ -74,45 +72,16 @@ export function HomePage() {
           Services
         </Typography>
         <Typography color="text.secondary" sx={{ mb: 3 }}>
-          Vetted professionals for repairs, maintenance and help around the home.
+          Vetted professionals for repairs, maintenance and help around the home. Prices include BTW.
         </Typography>
-        <Box sx={responsiveGrid}>
-          {SERVICES.map(({ code, name, description, icon: Icon }) => (
-            <Card key={code} sx={{ height: '100%' }}>
-              <CardContent sx={{ display: 'flex', gap: 2, alignItems: 'flex-start' }}>
-                <Box
-                  sx={{
-                    flexShrink: 0,
-                    width: 48,
-                    height: 48,
-                    borderRadius: 2,
-                    display: 'grid',
-                    placeItems: 'center',
-                    bgcolor: 'rgba(11,110,79,0.08)',
-                    color: 'primary.main',
-                  }}
-                >
-                  <Icon />
-                </Box>
-                <Box>
-                  <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 600 }}>
-                    {name}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {description}
-                  </Typography>
-                </Box>
-              </CardContent>
-            </Card>
-          ))}
-        </Box>
+        <ServiceGrid />
       </Box>
 
       <Box component="section" aria-labelledby="how-heading">
         <Typography id="how-heading" variant="h4" component="h2" sx={{ mb: 3 }}>
           How it works
         </Typography>
-        <Box sx={responsiveGrid}>
+        <Box sx={{ display: 'grid', gap: 3, gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' } }}>
           {STEPS.map(({ icon: Icon, title, text }, index) => (
             <Box key={title}>
               <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center', mb: 1 }}>

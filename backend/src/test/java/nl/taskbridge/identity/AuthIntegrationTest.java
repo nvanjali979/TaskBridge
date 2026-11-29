@@ -63,7 +63,7 @@ class AuthIntegrationTest {
     }
 
     @Test
-    void registeringWorkerCreatesPendingProfile() throws Exception {
+    void registeringWorkerCreatesActiveProfileWhenVerificationIsOff() throws Exception {
         String body = mvc.perform(post("/api/auth/register/worker")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("""
@@ -75,12 +75,12 @@ class AuthIntegrationTest {
 
         UUID workerId = UUID.fromString(JsonPath.read(body, "$.user.id"));
         assertThat(workerProfiles.findById(workerId))
-                .hasValueSatisfying(p -> assertThat(p.getStatus()).isEqualTo(WorkerStatus.PENDING_VERIFICATION));
+                .hasValueSatisfying(p -> assertThat(p.getStatus()).isEqualTo(WorkerStatus.ACTIVE));
 
         String token = JsonPath.read(body, "$.accessToken");
         mvc.perform(get("/api/worker/profile").header("Authorization", "Bearer " + token))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PENDING_VERIFICATION"));
+                .andExpect(jsonPath("$.status").value("ACTIVE"));
     }
 
     @Test
